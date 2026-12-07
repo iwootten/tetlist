@@ -50,12 +50,24 @@ It scans `data/*.yaml` and fills in any `bandcamp` and `beatport` URLs we alread
 
 3. **Research only the remaining tracks** on Bandcamp and Beatport. Add a `bandcamp` / `beatport` URL to each track that exists on that platform; leave the field out otherwise. Keep editing the same input JSON.
 
-   - **Bandcamp**: web search / fetch, or curl `*.bandcamp.com`. Prefer a track URL, but a release/album URL is fine when only the album/EP exists. Edits and remixes often have no Bandcamp release — leave blank, or link the original when that is all that exists.
-   - **Beatport**: web search `<artist> <track> beatport`. Beatport search pages are JS-only, so `web_fetch` a **track** or **release** page directly to confirm the artist/title before using it.
-     - If search is unavailable, fetch Beatport's public sitemap index:
-       `https://storage.googleapis.com/beatport-production-sitemap/sitemap/index_bp.xml`.
-       It lists 400+ track shards of 50k URLs each. The shards are ordered by track ID, so a cheap `Range: bytes=0-1500` request per shard reveals its first ID; then download only the shard(s) overlapping the relevant era and grep for the slug. Approx. Beatport track IDs: ~15M = 2021, ~17M = 2022, ~18M = 2023, ~19M = 2024).
-     - Prefer track URLs; fall back to release URLs.
+   **Preferred tool — the r.jina.ai reader proxy.** Beatport and Bandcamp search pages are JS-gated / Cloudflare-protected to plain `curl`, and Ollama's `web_search`/`web_fetch` may be paywalled (402). The r.jina.ai proxy renders pages as markdown and works with plain `curl`, no auth:
+
+   ```bash
+   # Beatport search — results appear as "[Title Remix](https://www.beatport.com/track/<slug>/<id> \"Title\")"
+   # followed on later lines by an "[Artist](https://www.beatport.com/artist/...)" link.
+   curl -s "https://r.jina.ai/https://www.beatport.com/search/tracks?q=<artist>%20<track>"
+
+   # Bandcamp search — results link to *.bandcamp.com/track/… or /album/… (strip the ?from=search… suffix).
+   curl -s "https://r.jina.ai/https://bandcamp.com/search?q=<artist>%20<track>&item_type=t"
+
+   # Verify a Beatport track/release page — the "Title:" line must confirm artist + title.
+   curl -s "https://r.jina.ai/https://www.beatport.com/track/<slug>/<id>"
+   ```
+
+   Space proxy requests a second or two apart to avoid rate limits.
+
+   - **Bandcamp**: prefer a track URL, but a release/album URL is fine when only the album/EP exists. Bandcamp artist pages can also be curled directly (`https://<subdomain>.bandcamp.com/music`), and their `<title>` line confirms the page. Edits and remixes often have no Bandcamp release — leave blank, or link the original when that is all that exists.
+   - **Beatport**: search pages are JS-only, so use the r.jina.ai proxy for search **and** to verify track/release pages (title + artist). Prefer track URLs; fall back to release URLs. If r.jina.ai is unavailable, try `web_fetch` on a track/release page; as a last resort, grep Beatport's public sitemap (`https://storage.googleapis.com/beatport-production-sitemap/sitemap/index_bp.xml`) for the slug — targeted greps only, never bulk-download the shards.
    - **Verify every URL** (a `404` slug or the wrong artist means don't use it). Leave the field blank for bootlegs/unofficial edits, unreleased IDs, or tracks genuinely not on the platform.
 
 4. **Generate the files**:
